@@ -1896,6 +1896,12 @@ const MIMO_PHONE_CORE = (() => {
             timestamp:t,reasoning:result.reasoning||[],evidence:result.evidence||[]};
     };
 
+    // Do not report a fabricated 100% accuracy without a labelled validation set.
+    GuardianAnalytics.getStats = function() {
+        return {fp:this._falsePositives,fn:this._falseNegatives,avg:null,accuracy:null,
+                total:this._detections.length,validationStatus:'not_validated'};
+    };
+
     // Keep the test dashboard observational: it must not extract a second sample
     // or advance the context/decision engines on its own timer.
     GuardianTestingLab._update = function() {
