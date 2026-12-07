@@ -1714,6 +1714,251 @@ const IncidentSimulator = {
     }
 };
 
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   MIMO GUARDIAN PHONE CORE PATCH v1
+   Isolated development layer: this file is test.html only.
+   Conservative phone-only fall sequence; never treats a phone drop as proof
+   that a person has fallen. No remote transmission is enabled by this patch.
+═══════════════════════════════════════════════════════════════════════════ */
+const MIMO_PHONE_CORE = (() => {
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Number.isFinite(v) ? v : lo));
+    const magnitude = (v) => Math.sqrt((v.x||0)**2 + (v.y||0)**2 + (v.z||0)**2);
+    const now = () => Date.now();
+
+    // Use time-based windows and vector dynamics, not the maximum gravity value
+    // as a proxy for free-fall.
+    GuardianFeatureExtraction.extract = function(frame) {
+        if (!frame || !frame.sensors || !frame.computed) return null;
+        this._buffer.push(frame);
+        const cutoff = frame.timestamp - 2500;
+        while (this._buffer.length > 2 && (this._buffer.length > CONFIG.BUFFER_SIZE || this._buffer[0].timestamp < cutoff)) this._buffer.shift();
+
+        const motion = this._extractMotion();
+        const impact = this._extractImpact(frame);
+        const rotation = this._extractRotation(frame);
+        const stillness = this._extractStillness(frame);
+        const recovery = this._extractRecovery(frame);
+        const gps = this._extractGPS(frame);
+        const voice = this._extractVoice(frame);
+        const device = this._extractDevice(frame);
+        const features = {
+            timestamp: frame.timestamp, motion, impact, rotation, stillness, recovery,
+            gps, voice, device, raw: frame.sensors,
+            quality: frame.quality || {},
+            phoneOnly: true
+        };
+        this._prevGForce = frame.computed.gForce;
+        return features;
+    };
+
+    GuardianFeatureExtraction._extractMotion = function() {
+        const frames = this._buffer.slice(-25);
+        if (!frames.length) return { peakG:0, minG:1, meanG:1, dynamicRms:0, energy:0, jerk:0, sampleCount:0, freeFallDetected:false };
+        const gs = frames.map(f => Number(f.computed?.gForce)).filter(Number.isFinite);
+        const peakG = gs.length ? Math.max(...gs) : 0;
+        const minG = gs.length ? Math.min(...gs) : 1;
+        const meanG = gs.length ? gs.reduce((a,b)=>a+b,0)/gs.length : 1;
+        const dynamics = frames.map(f => magnitude({
+            x:f.sensors?.accelerometer?.hpX, y:f.sensors?.accelerometer?.hpY, z:f.sensors?.accelerometer?.hpZ
+        }));
+        const dynamicRms = Math.sqrt(dynamics.reduce((a,b)=>a+b*b,0)/Math.max(1,dynamics.length));
+        const last = frames[frames.length-1], prev = frames[frames.length-2];
+        const dt = prev ? Math.max(0.01,(last.timestamp-prev.timestamp)/1000) : 0.02;
+        const jerk = prev ? (magnitude(last.sensors.accelerometer)-magnitude(prev.sensors.accelerometer))/dt : 0;
+        const energy = dynamics.reduce((a,b)=>a+b*b,0)/Math.max(1,dynamics.length);
+        const freeFallDetected = frames.some(f => f.computed?.gForce > 0.05 && f.computed?.gForce < 0.65);
+        return { peakG, minG, meanG, dynamicRms, energy, jerk, sampleCount:frames.length, freeFallDetected };
+    };
+
+    GuardianFeatureExtraction._extractImpact = function(frame) {
+        const recent = this._buffer.filter(f => frame.timestamp-f.timestamp <= 900);
+        const peakG = recent.reduce((m,f)=>Math.max(m,Number(f.computed?.gForce)||0),0);
+        return { peakG, detected:peakG >= 2.7, timestamp:frame.timestamp };
+    };
+
+    GuardianFeatureExtraction._extractStillness = function(frame) {
+        const a = frame.sensors?.accelerometer || {};
+        const g = frame.sensors?.gyroscope || {};
+        const dynamic = magnitude({x:a.hpX,y:a.hpY,z:a.hpZ});
+        const rotation = magnitude(g);
+        const still = dynamic < 0.22 && rotation < 18;
+        if (still) { if (!this._stillnessStart) this._stillnessStart = frame.timestamp; }
+        else this._stillnessStart = null;
+        return { stillnessTime:this._stillnessStart ? Math.max(0,(frame.timestamp-this._stillnessStart)/1000) : 0,
+                 dynamicAcceleration:dynamic, rotationRate:rotation, isStill:still };
+    };
+
+    GuardianFeatureExtraction._extractRecovery = function(frame) {
+        const recent = this._buffer.filter(f => frame.timestamp-f.timestamp <= 3000);
+        const activity = recent.length ? recent.reduce((sum,f)=>sum+magnitude({
+            x:f.sensors?.accelerometer?.hpX,y:f.sensors?.accelerometer?.hpY,z:f.sensors?.accelerometer?.hpZ
+        }),0)/recent.length : 0;
+        return { recoveryScore:clamp(activity/1.5,0,1), recentActivity:activity };
+    };
+
+    GuardianFeatureExtraction._extractGPS = function(frame) {
+        const gps = frame.sensors?.gps || {};
+        const valid = Number.isFinite(gps.latitude) && Number.isFinite(gps.longitude);
+        return { speed:Number.isFinite(gps.speed) ? gps.speed : null,
+                 latitude:valid?gps.latitude:null, longitude:valid?gps.longitude:null,
+                 accuracy:Number.isFinite(gps.accuracy)?gps.accuracy:null,
+                 timestamp:gps.timestamp||null, available:valid };
+    };
+
+    GuardianFeatureExtraction._extractDevice = function(frame) {
+        const s=frame.sensors||{}, touch=s.touch||{};
+        const age = touch.lastTouch ? now()-touch.lastTouch : Infinity;
+        const touchKnown = Number.isFinite(touch.lastTouch) && touch.lastTouch > 0;
+        const isVertical = Math.abs(s.orientation?.beta||0)<20;
+        const pocketMode = Boolean(s.proximity) && isVertical;
+        return { pocketMode, handheld:(age<30000), touchCount:Number(touch.count)||0,
+                 touchKnown, idleContext:Boolean(!s.screen?.on && touchKnown && age>60000),
+                 placement:'unknown' };
+    };
+
+    // Independent evidence only. A high-G phone impact by itself is a phone drop,
+    // not a confirmed human fall.
+    GuardianEvidenceEngine.generate = function(input) {
+        if (!input) return [];
+        const f=input.lastReading || input;
+        const ev=[];
+        const add=(type,confidence,weight,raw,source)=>ev.push({type,confidence:clamp(confidence,0,100),weight,raw,source,timestamp:now()});
+        const fallSequence=Boolean(f.motion?.freeFallDetected && f.impact?.detected);
+        if (f.motion?.freeFallDetected) add('free_fall',78,0.18,f.motion.minG,'accelerometer');
+        if (f.impact?.detected) add('impact',clamp(55+(f.impact.peakG-2.7)*10,55,95),0.22,f.impact.peakG,'accelerometer');
+        if (fallSequence) add('fall_sequence',88,0.25,{minG:f.motion.minG,impactG:f.impact.peakG},'sensor_fusion');
+        if ((f.stillness?.stillnessTime||0)>=4) add('post_event_stillness',clamp(55+f.stillness.stillnessTime*2,55,90),0.12,f.stillness.stillnessTime,'accelerometer');
+        if ((f.recovery?.recoveryScore||0)<0.12 && (f.stillness?.stillnessTime||0)>=5) add('low_recovery',75,0.12,f.recovery.recoveryScore,'accelerometer');
+        if (f.device?.pocketMode) add('possible_pocket',65,0.03,true,'device_context');
+        if (f.voice?.emotion==='panic' || f.voice?.emotion==='pain_or_fear') add('distress_voice',70,0.08,f.voice.emotion,'microphone');
+        if ((f.voice?.stressScore||0)>75) add('voice_stress',f.voice.stressScore,0.04,f.voice.stressScore,'microphone');
+        return ev;
+    };
+
+    GuardianConfidenceEngine.score = function(input) {
+        if (!input) return {score:0,threshold:0.7,reasoning:[],evidence:[],context:null};
+        const evidence=GuardianEvidenceEngine.generate(input);
+        const weights={accelerometer:0.42, sensor_fusion:0.25, device_context:0.03, microphone:0.08};
+        let raw=0;
+        const reasoning=evidence.map(e=>{
+            const contribution=(e.confidence/100)*e.weight;
+            raw+=contribution;
+            return {...e,contribution:Number(contribution.toFixed(3))};
+        });
+        // A score is a heuristic evidence index, not a calibrated probability.
+        const score=clamp(raw,0,1);
+        return {score,threshold:0.62,reasoning,evidence,context:input};
+    };
+
+    // Normalize the nested context shape and make state progression explicit.
+    GuardianDecisionEngine.evaluate = function(result) {
+        const input=result?.context || {};
+        const f=input.lastReading || input;
+        const factors=new Set((result?.reasoning||[]).map(x=>x.type||x.factor));
+        const fallSequence=factors.has('fall_sequence');
+        const still=f.stillness?.stillnessTime||0;
+        const pocket=Boolean(f.device?.pocketMode);
+        const strongFall=fallSequence && still>=4 && !pocket;
+        const voiceDistress=factors.has('distress_voice');
+        const t=now();
+        let next=this._state;
+        if (this._state===CONFIG.FSM.MONITORING && (fallSequence||voiceDistress)) next=CONFIG.FSM.SUSPICIOUS;
+        else if (this._state===CONFIG.FSM.SUSPICIOUS) {
+            if (strongFall) next=CONFIG.FSM.VERIFYING;
+            else if (t-this._lastTransition>12000) next=CONFIG.FSM.MONITORING;
+        } else if (this._state===CONFIG.FSM.VERIFYING) {
+            if (strongFall && still>=7) next=CONFIG.FSM.PATIENT_INTERVIEW;
+            else if (!fallSequence && t-this._lastTransition>8000) next=CONFIG.FSM.MONITORING;
+        } else if (this._state===CONFIG.FSM.PATIENT_INTERVIEW) {
+            // Do not auto-confirm from motion score alone. The existing patient
+            // prompt/countdown is the human verification step.
+            if (t-this._lastTransition>12000 && strongFall) next=CONFIG.FSM.CONFIRMED_EMERGENCY;
+            else if (!strongFall && t-this._lastTransition>12000) next=CONFIG.FSM.MONITORING;
+        } else if (this._state===CONFIG.FSM.CONFIRMED_EMERGENCY) next=CONFIG.FSM.REPORTING;
+        else if (this._state===CONFIG.FSM.REPORTING) next=CONFIG.FSM.MEDICAL_ASSISTANCE;
+        else if (this._state===CONFIG.FSM.MEDICAL_ASSISTANCE && t-this._lastTransition>300000) next=CONFIG.FSM.COMPLETED;
+        else if (this._state===CONFIG.FSM.COMPLETED) next=CONFIG.FSM.MONITORING;
+
+        if(next!==this._state) {
+            this._stateHistory.push({from:this._state,to:next,timestamp:t,score:result.score});
+            this._state=next; this._lastTransition=t; this._verificationCount=0;
+        }
+        this._incidentType = pocket && fallSequence ? CONFIG.INCIDENT.PHONE_DROP :
+            strongFall ? CONFIG.INCIDENT.WORKER_FALL :
+            voiceDistress ? CONFIG.INCIDENT.MEDICAL_EMERGENCY : CONFIG.INCIDENT.UNKNOWN;
+        this._severity = strongFall ? (still>=15?5:4) : voiceDistress?3:1;
+        this._priority = this._calculatePriority(this._severity,this._incidentType);
+        return {shouldTrigger:this._state===CONFIG.FSM.CONFIRMED_EMERGENCY,
+            state:this._state,incidentType:this._incidentType,severity:this._severity,
+            priority:this._priority,confidence:result.score,context:input,
+            timestamp:t,reasoning:result.reasoning||[],evidence:result.evidence||[]};
+    };
+
+    // Keep the test dashboard observational: it must not extract a second sample
+    // or advance the context/decision engines on its own timer.
+    GuardianTestingLab._update = function() {
+        const perf=GuardianPerformanceEngine.getMetrics();
+        const frame=GuardianSensorFusion.getLastFrame();
+        const features=frame?GuardianFeatureExtraction.extract(frame):null;
+        const confidence=features?GuardianConfidenceEngine.score(GuardianContextEngine.enrich(features)):null;
+        const set=(id,value)=>{const el=document.getElementById(id);if(el)el.innerText=value;};
+        set('lab-fps',perf.fps||'--'); set('lab-sampling',(perf.samplingRate||'--')+' Hz');
+        set('lab-confidence',confidence?Math.round(confidence.score*100)+'%':'--');
+        set('lab-memory',Number.isFinite(perf.memory)?perf.memory+' MB':'--');
+    };
+
+    // Bind browser event handlers to their plugin instances (DOM listeners
+    // otherwise invoke them with window as "this").
+    AccelPlugin.prototype.mount=function(){
+        if(!window.DeviceMotionEvent)return;
+        this._calibrationSamples=[];this._calibrating=true;
+        this._handler=(e)=>{
+            GuardianSensorFusion.onAccelerometer(e);
+            if(this._calibrating && e.accelerationIncludingGravity){
+                this._calibrationSamples.push({x:e.accelerationIncludingGravity.x||0,y:e.accelerationIncludingGravity.y||0,z:e.accelerationIncludingGravity.z||0});
+                if(this._calibrationSamples.length>=30){
+                    const samples=this._calibrationSamples.slice(-30);
+                    const variance=samples.reduce((sum,p)=>sum+(p.x*p.x+p.y*p.y+p.z*p.z),0)/samples.length;
+                    if(variance>40 && variance<150){GuardianSensorFusion.calibrateAccelerometer(samples);this._calibrating=false;}
+                }
+            }
+        };
+        window.addEventListener('devicemotion',this._handler,{passive:true});
+    };
+    AccelPlugin.prototype.unmount=function(){if(this._handler)window.removeEventListener('devicemotion',this._handler);this._handler=null;};
+    GyroPlugin.prototype.mount=function(){if(!window.DeviceMotionEvent)return;this._gyroHandler=e=>{if(e.rotationRate)GuardianSensorFusion.onGyroscope(e);};window.addEventListener('devicemotion',this._gyroHandler,{passive:true});};
+    GyroPlugin.prototype.unmount=function(){if(this._gyroHandler)window.removeEventListener('devicemotion',this._gyroHandler);this._gyroHandler=null;};
+    OrientPlugin.prototype.mount=function(){if(!window.DeviceOrientationEvent)return;this._handler=e=>GuardianSensorFusion.onOrientation(e);window.addEventListener('deviceorientation',this._handler,{passive:true});};
+    OrientPlugin.prototype.unmount=function(){if(this._handler)window.removeEventListener('deviceorientation',this._handler);this._handler=null;};
+
+    // Location is requested on demand, avoiding a permanent high-accuracy GPS watch.
+    GPSPlugin.prototype.mount=function(){this._watchId=null;};
+    GPSPlugin.prototype.unmount=function(){if(this._watchId!==null&&this._watchId!==undefined)navigator.geolocation?.clearWatch(this._watchId);this._watchId=null;};
+    GPSPlugin.prototype.requestLocation=function(){
+        return new Promise(resolve=>{
+            if(!navigator.geolocation)return resolve(null);
+            navigator.geolocation.getCurrentPosition(p=>{
+                GuardianSensorFusion.onGPS(p);
+                resolve({latitude:p.coords.latitude,longitude:p.coords.longitude,accuracy:p.coords.accuracy,speed:p.coords.speed});
+            },()=>resolve(null),{enableHighAccuracy:false,timeout:8000,maximumAge:60000});
+        });
+    };
+
+    // Never post to a hard-coded endpoint from a browser. Remote emergency
+    // delivery must be implemented through a secured, consented backend.
+    GuardianResponse._sendWebhook=function(reason,location,statusMsg,severity,incidentType,confidence,reasoning){
+        GuardianTimelineEngine.addEvent('alert_prepared',{reason,location,statusMsg,severity,incidentType,confidence});
+        GuardianUI.toast(AppBootstrap.lang==='ar'
+            ? 'تم تسجيل التنبيه محليًا. الإرسال الخارجي غير مفعّل في هذه النسخة.'
+            : 'Alert saved locally. Remote delivery is disabled in this build.');
+        this._activateFirstAid();
+    };
+
+    return {version:'1.0.0-phone-core',createdAt:new Date().toISOString(),
+        capabilities:['time-window motion features','phone-drop vs fall evidence separation','normalized decision context','on-demand location','local-only alert handling']};
+})();
+
 const SensorFusion = GuardianSensorFusion; const FeatureExtraction = GuardianFeatureExtraction; const ContextEngine = GuardianContextEngine; const EvidenceEngine = GuardianEvidenceEngine; const ConfidenceEngine = GuardianConfidenceEngine; const DecisionEngine = GuardianDecisionEngine; const TimelineEngine = GuardianTimelineEngine; const AlertEngine = GuardianAlertEngine; const MedicalEngine = GuardianMedicalEngine;
 window.onload = () => { AppBootstrap.init(); };
 </script>
