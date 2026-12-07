@@ -1955,11 +1955,22 @@ const MIMO_PHONE_CORE = (() => {
     // Never post to a hard-coded endpoint from a browser. Remote emergency
     // delivery must be implemented through a secured, consented backend.
     GuardianResponse._sendWebhook=function(reason,location,statusMsg,severity,incidentType,confidence,reasoning){
-        GuardianTimelineEngine.addEvent('alert_prepared',{reason,location,statusMsg,severity,incidentType,confidence});
-        GuardianUI.toast(AppBootstrap.lang==='ar'
-            ? 'تم تسجيل التنبيه محليًا. الإرسال الخارجي غير مفعّل في هذه النسخة.'
-            : 'Alert saved locally. Remote delivery is disabled in this build.');
-        this._activateFirstAid();
+        const gpsPlugin=GuardianPlugins._plugins.find(p=>p instanceof GPSPlugin);
+        const capture=gpsPlugin?gpsPlugin.requestLocation():Promise.resolve(null);
+        capture.then(coords=>{
+            GuardianTimelineEngine.addEvent('alert_prepared',{
+                reason,location:coords||null,statusMsg,severity,incidentType,confidence,
+                delivery:'local_only',timestamp:now()
+            });
+            GuardianUI.toast(AppBootstrap.lang==='ar'
+                ? (coords ? 'تم حفظ التنبيه والموقع محليًا. الإرسال الخارجي غير مفعّل.' : 'تم حفظ التنبيه محليًا؛ تعذر تحديد الموقع.')
+                : (coords ? 'Alert and location saved locally. Remote delivery is disabled.' : 'Alert saved locally; location unavailable.'));
+            this._activateFirstAid();
+        }).catch(()=>{
+            GuardianTimelineEngine.addEvent('alert_prepared',{reason,location:null,statusMsg,severity,incidentType,confidence,delivery:'local_only'});
+            GuardianUI.toast(AppBootstrap.lang==='ar'?'تم حفظ التنبيه محليًا.':'Alert saved locally.');
+            this._activateFirstAid();
+        });
     };
 
     return {version:'1.0.0-phone-core',createdAt:new Date().toISOString(),
