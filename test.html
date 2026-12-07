@@ -1442,6 +1442,7 @@ const GuardianKernel = {
         if(!context) return;
         
         const confidence = ConfidenceEngine.score(context);
+        GuardianKernel._lastConfidence = confidence.score;
         const decision = DecisionEngine.evaluate(confidence);
         
         GuardianUI.updateContextPanel(context);
@@ -1899,13 +1900,19 @@ const MIMO_PHONE_CORE = (() => {
     // or advance the context/decision engines on its own timer.
     GuardianTestingLab._update = function() {
         const perf=GuardianPerformanceEngine.getMetrics();
-        const frame=GuardianSensorFusion.getLastFrame();
-        const features=frame?GuardianFeatureExtraction.extract(frame):null;
-        const confidence=features?GuardianConfidenceEngine.score(GuardianContextEngine.enrich(features)):null;
         const set=(id,value)=>{const el=document.getElementById(id);if(el)el.innerText=value;};
         set('lab-fps',perf.fps||'--'); set('lab-sampling',(perf.samplingRate||'--')+' Hz');
-        set('lab-confidence',confidence?Math.round(confidence.score*100)+'%':'--');
+        set('lab-confidence',Number.isFinite(GuardianKernel._lastConfidence)?Math.round(GuardianKernel._lastConfidence*100)+'%':'--');
         set('lab-memory',Number.isFinite(perf.memory)?perf.memory+' MB':'--');
+    };
+    // Calibrate magnitude only; never assume gravity points along the phone's Z axis.
+    GuardianSensorFusion.calibrateAccelerometer = function(samples) {
+        if(!Array.isArray(samples)||samples.length<10)return;
+        const meanMagnitude=samples.reduce((sum,p)=>sum+Math.sqrt(p.x*p.x+p.y*p.y+p.z*p.z),0)/samples.length;
+        if(meanMagnitude>7.5&&meanMagnitude<12.5){
+            this._calibration.bias={x:0,y:0,z:0};
+            this._calibration.scale=9.81/meanMagnitude;
+        }
     };
 
     // Bind browser event handlers to their plugin instances (DOM listeners
