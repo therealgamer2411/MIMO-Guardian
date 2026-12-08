@@ -49,7 +49,7 @@
         <div id="alert-card" class="alert-panel mb-4 self-end">
             <div class="flex items-center gap-3 mb-4 border-b border-red-800 pb-3">
                 <i class="fas fa-exclamation-triangle text-3xl text-red-500 animate-pulse"></i>
-                <h2 class="text-xl font-bold text-white">إنذار سقوط حرج!</h2>
+                <h2 id="alert-title" class="text-xl font-bold text-white">استغاثة طارئة</h2>
             </div>
             <div class="space-y-2 text-sm">
                 <p><span class="text-gray-400">العامل:</span> <span id="worker-name" class="font-bold text-lg text-white">--</span></p>
@@ -103,7 +103,9 @@
             activeAlertTimestamp = null;
         }
 
-        function triggerMapAlert(lat, lng, name, status, timestamp) {
+        function triggerMapAlert(lat, lng, name, status, timestamp, eventType) {
+            const eventTitles = { possible_fall: 'إنذار سقوط محتمل', voice_distress: 'استغاثة صوتية موثّقة', manual_sos: 'استغاثة يدوية', other: 'استغاثة طارئة' };
+            document.getElementById('alert-title').innerText = eventTitles[eventType] || 'استغاثة طارئة';
             document.getElementById('worker-name').innerText = name;
             document.getElementById('worker-status').innerText = status;
             document.getElementById('worker-coords').innerText = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
@@ -179,7 +181,9 @@
                             const lat = coordsMatch ? parseFloat(coordsMatch[1]) : 25.4321;
                             const lng = coordsMatch ? parseFloat(coordsMatch[2]) : 30.5511;
                             
-                            triggerMapAlert(lat, lng, record.user || 'محمد عبد اللاه', record.ai_summary || 'سقوط حرج', record.timestamp);
+                            const alertText = String(record.alert || record.event_label || record.ai_summary || 'استغاثة طارئة');
+                            const inferredType = record.event_type || (alertText.includes('سقوط') ? 'possible_fall' : alertText.includes('صوت') ? 'voice_distress' : alertText.includes('يدوي') ? 'manual_sos' : 'other');
+                            triggerMapAlert(lat, lng, record.user || 'مستخدم MIMO Guardian', record.ai_summary || alertText, record.timestamp, inferredType);
                         }
                     }
                 }
