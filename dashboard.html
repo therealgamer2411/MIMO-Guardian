@@ -180,21 +180,63 @@
 
         /* Recent activity sidebar — visual and local history layer */
         #activity-panel {
-            position: absolute;
-            z-index: 15;
-            top: 124px;
-            left: clamp(10px, 2vw, 26px);
-            bottom: 24px;
-            width: min(350px, calc(100vw - 20px));
+            position: fixed;
+            z-index: 30;
+            left: 18px;
+            bottom: 76px;
+            width: min(370px, calc(100vw - 36px));
+            height: min(54vh, 470px);
             display: flex;
             flex-direction: column;
             overflow: hidden;
-            pointer-events: auto;
-            border: 1px solid rgba(0,229,255,.22);
+            pointer-events: none;
+            border: 1px solid rgba(0,229,255,.25);
             border-radius: 19px;
-            background: linear-gradient(155deg, rgba(5,17,29,.94), rgba(5,10,19,.91));
-            box-shadow: 0 18px 55px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.06);
+            background: linear-gradient(155deg, rgba(5,17,29,.97), rgba(5,10,19,.96));
+            box-shadow: 0 18px 55px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.06);
             backdrop-filter: blur(22px) saturate(135%);
+            opacity: 0;
+            visibility: hidden;
+            transform: translateY(calc(100% + 90px));
+            transition: transform .28s ease, opacity .22s ease, visibility .22s ease;
+        }
+        #activity-panel.open {
+            pointer-events: auto;
+            opacity: 1;
+            visibility: visible;
+            transform: translateY(0);
+        }
+        #activity-toggle {
+            position: fixed;
+            z-index: 31;
+            left: 18px;
+            bottom: 18px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 9px;
+            min-height: 46px;
+            padding: 0 17px;
+            border: 1px solid rgba(0,229,255,.38);
+            border-radius: 14px;
+            background: linear-gradient(135deg, rgba(5,24,38,.97), rgba(5,12,23,.97));
+            color: #eafaff;
+            box-shadow: 0 10px 30px rgba(0,0,0,.38), 0 0 20px rgba(0,229,255,.09);
+            font: 800 13px 'Tajawal', sans-serif;
+            cursor: pointer;
+            backdrop-filter: blur(16px);
+        }
+        #activity-toggle i { color: #00dff5; }
+        #activity-toggle .toggle-count {
+            min-width: 22px;
+            height: 22px;
+            display: inline-grid;
+            place-items: center;
+            padding: 0 5px;
+            border-radius: 8px;
+            background: rgba(0,229,255,.13);
+            color: #9af4ff;
+            font: 700 11px 'Roboto Mono', monospace;
         }
         .activity-head {
             display: flex;
@@ -239,7 +281,8 @@
         .activity-foot { padding: 10px 14px; border-top: 1px solid rgba(255,255,255,.07); color: #6f899a; font-size: 10px; }
         .activity-foot i { margin-left: 5px; color: #00dca0; }
         @media (max-width: 760px) {
-            #activity-panel { top: auto; left: 10px; right: 10px; bottom: 10px; width: auto; height: min(34vh, 280px); border-radius: 15px; }
+            #activity-panel { left: 10px; right: 10px; bottom: 68px; width: auto; height: min(48vh, 360px); border-radius: 15px; }
+            #activity-toggle { left: 10px; bottom: 10px; min-height: 44px; }
             .activity-head { padding: 10px 13px; }
             .activity-head h2 { margin-top: 3px; font-size: 15px; }
             .activity-kicker { font-size: 8px; }
@@ -247,7 +290,6 @@
             .activity-list { padding: 7px; }
             .activity-item { padding: 9px; margin-bottom: 6px; }
             .activity-foot { padding: 7px 12px; }
-            .alert-panel { margin-bottom: calc(min(34vh, 280px) + 18px) !important; }
         }
 
     </style>
@@ -289,6 +331,12 @@
             </div>
             <div class="activity-foot"><i class="fas fa-rotate"></i> تحديث تلقائي · آخر ساعتين</div>
         </aside>
+
+        <button id="activity-toggle" type="button" aria-controls="activity-panel" aria-expanded="false" onclick="toggleActivityLog()">
+            <i class="fas fa-clock-rotate-left"></i>
+            <span>السجل الكامل</span>
+            <span id="activity-toggle-count" class="toggle-count">0</span>
+        </button>
 
         <div id="alert-card" class="alert-panel mb-4 self-end">
             <div class="flex items-center gap-3 mb-4 border-b border-red-800 pb-3">
@@ -387,6 +435,8 @@
             const count = document.getElementById('activity-count');
             if (!list || !count) return;
             count.textContent = String(items.length);
+            const toggleCount = document.getElementById('activity-toggle-count');
+            if (toggleCount) toggleCount.textContent = String(items.length);
             if (!items.length) {
                 list.innerHTML = '<div class="activity-empty"><i class="fas fa-shield-heart"></i><strong>لا توجد بلاغات حديثة</strong><span>ستظهر البلاغات هنا عند وصولها</span></div>';
                 return;
@@ -405,6 +455,15 @@
                     '<div class="activity-meta"><span>' + safe(date) + '</span><span>' + safe(time) + '</span></div>' +
                     '<div class="activity-coords">' + safe(coords) + '</div></article>';
             }).join('');
+        }
+
+        function toggleActivityLog() {
+            const panel = document.getElementById('activity-panel');
+            const button = document.getElementById('activity-toggle');
+            if (!panel || !button) return;
+            const isOpen = panel.classList.toggle('open');
+            button.setAttribute('aria-expanded', String(isOpen));
+            button.querySelector('span:nth-of-type(1)').textContent = isOpen ? 'إخفاء السجل' : 'السجل الكامل';
         }
 
         function addAlertToActivity(record, lat, lng) {
