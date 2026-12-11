@@ -483,19 +483,17 @@
                 if (record && record.timestamp) {
                     let resolvedAlerts = JSON.parse(localStorage.getItem('mimo_resolved_alerts') || '[]');
 
-                    if (!resolvedAlerts.includes(record.timestamp)) {
-                        if (activeAlertTimestamp === null) {
-                            activeAlertTimestamp = record.timestamp; 
-                            
-                            const locString = record.location;
-                            const coordsMatch = locString ? locString.match(/q=([\d.-]+),([\d.-]+)/) : null;
-                            
-                            const lat = coordsMatch ? parseFloat(coordsMatch[1]) : 25.4321;
-                            const lng = coordsMatch ? parseFloat(coordsMatch[2]) : 30.5511;
+                    const locString = record.location;
+                    const coordsMatch = locString ? locString.match(/q=([\\d.-]+),([\\d.-]+)/) : null;
+                    const lat = coordsMatch ? parseFloat(coordsMatch[1]) : 25.4321;
+                    const lng = coordsMatch ? parseFloat(coordsMatch[2]) : 30.5511;
 
-                            addAlertToActivity(record, lat, lng);
-                            triggerMapAlert(lat, lng, record.user || 'محمد عبد اللاه', record.ai_summary || 'سقوط حرج', record.timestamp);
-                        }
+                    // Keep the recent activity log independent from the currently open alert card.
+                    addAlertToActivity(record, lat, lng);
+
+                    if (!resolvedAlerts.includes(record.timestamp) && activeAlertTimestamp === null) {
+                        activeAlertTimestamp = record.timestamp;
+                        triggerMapAlert(lat, lng, record.user || 'محمد عبد اللاه', record.ai_summary || 'سقوط حرج', record.timestamp);
                     }
                 }
             } catch (error) {
