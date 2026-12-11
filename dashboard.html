@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>MIMO Dispatch 3D - New Valley</title>
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;600;700;800;900&family=Roboto+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/maplibre-gl@3.3.1/dist/maplibre-gl.js"></script>
     <link href="https://unpkg.com/maplibre-gl@3.3.1/dist/maplibre-gl.css" rel="stylesheet" />
@@ -26,6 +27,156 @@
         /* زرار الريسيت السري للاختبارات */
         .reset-btn { position: absolute; bottom: 10px; right: 10px; z-index: 9999; background: #333; color: #888; border: none; padding: 5px 10px; font-size: 10px; border-radius: 5px; cursor: pointer; opacity: 0.5; transition: 0.3s; }
         .reset-btn:hover { opacity: 1; background: #ff003c; color: white; }
+
+        /* MIMO visual refresh — presentation layer only; all existing IDs, handlers and scripts remain unchanged */
+        :root {
+            --mimo-cyan: #00e5ff;
+            --mimo-green: #00f5a0;
+            --mimo-red: #ff3158;
+            --mimo-glass: rgba(7, 15, 24, .84);
+            --mimo-line: rgba(0, 229, 255, .22);
+        }
+        * { box-sizing: border-box; }
+        body {
+            background: #03070c;
+            color: #f4fbff;
+            font-family: 'Tajawal', sans-serif;
+            letter-spacing: .1px;
+        }
+        #map { background: radial-gradient(ellipse at 50% 45%, #132638 0%, #050b12 70%); }
+        .overlay {
+            padding: clamp(12px, 2.2vw, 30px);
+            gap: 18px;
+            justify-content: space-between;
+            background: linear-gradient(180deg, rgba(2,8,15,.48), transparent 24%, transparent 68%, rgba(2,8,15,.26));
+        }
+        .header-panel {
+            position: relative;
+            overflow: hidden;
+            min-height: 88px;
+            padding: 17px 22px;
+            border: 1px solid var(--mimo-line);
+            border-radius: 20px;
+            background: linear-gradient(135deg, rgba(5,18,30,.94), rgba(8,13,23,.82));
+            box-shadow: 0 14px 45px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.07);
+            backdrop-filter: blur(22px) saturate(140%);
+        }
+        .header-panel::before {
+            content: "";
+            position: absolute;
+            inset: 0 auto 0 0;
+            width: 3px;
+            background: linear-gradient(180deg, var(--mimo-cyan), var(--mimo-green));
+            box-shadow: 0 0 18px rgba(0,229,255,.65);
+        }
+        .header-panel h1 {
+            color: #f5fbff !important;
+            font-family: 'Roboto Mono', monospace;
+            font-size: clamp(15px, 2vw, 21px) !important;
+            font-weight: 700;
+            letter-spacing: .08em;
+        }
+        .header-panel h1 span {
+            color: rgba(220,240,250,.65) !important;
+            font-family: 'Tajawal', sans-serif;
+            letter-spacing: 0;
+        }
+        .header-panel p {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 9px !important;
+            padding: 5px 10px;
+            border: 1px solid rgba(0,245,160,.2);
+            border-radius: 999px;
+            background: rgba(0,245,160,.07);
+            color: #8fffd1 !important;
+            font-size: 11px !important;
+        }
+        #clock {
+            color: #e9faff;
+            font-family: 'Roboto Mono', monospace;
+            font-size: clamp(19px, 2.6vw, 27px);
+            font-weight: 600;
+            letter-spacing: .08em;
+            text-shadow: 0 0 22px rgba(0,229,255,.28);
+        }
+        #pending-badge {
+            padding: 6px 10px;
+            border: 1px solid rgba(255,49,88,.35);
+            border-radius: 9px;
+            background: rgba(255,49,88,.12);
+            color: #ff9cad !important;
+        }
+        .alert-panel {
+            width: min(430px, calc(100vw - 28px));
+            max-width: 430px;
+            padding: 22px;
+            border: 1px solid rgba(255,49,88,.72);
+            border-radius: 22px;
+            background: linear-gradient(145deg, rgba(26,9,19,.96), rgba(8,13,23,.96));
+            box-shadow: 0 22px 65px rgba(0,0,0,.55), 0 0 35px rgba(255,49,88,.14), inset 0 1px 0 rgba(255,255,255,.07);
+            backdrop-filter: blur(24px) saturate(130%);
+        }
+        .alert-panel > div:first-child {
+            border-color: rgba(255,49,88,.25) !important;
+            padding-bottom: 14px;
+        }
+        .alert-panel h2 {
+            font-size: 20px;
+            letter-spacing: .01em;
+        }
+        .alert-panel .space-y-2 p {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 14px;
+            padding: 9px 11px;
+            border: 1px solid rgba(255,255,255,.06);
+            border-radius: 10px;
+            background: rgba(255,255,255,.035);
+        }
+        .alert-panel .space-y-2 p span:first-child { color: #8ea3b5 !important; white-space: nowrap; }
+        .alert-panel button {
+            min-height: 48px;
+            border: 1px solid rgba(255,255,255,.13);
+            border-radius: 12px;
+            background: linear-gradient(135deg, #e92850, #b90f3d);
+            box-shadow: 0 9px 24px rgba(255,49,88,.22);
+            transition: transform .2s ease, filter .2s ease, box-shadow .2s ease;
+            font-family: 'Tajawal', sans-serif;
+        }
+        .alert-panel button:hover { filter: brightness(1.12); transform: translateY(-2px); box-shadow: 0 13px 28px rgba(255,49,88,.3); }
+        .pulse-marker {
+            width: 42px;
+            height: 42px;
+            border: 2px solid rgba(255,255,255,.95);
+            background: linear-gradient(145deg, #ff496c, #c90039);
+            box-shadow: 0 0 0 7px rgba(255,49,88,.13), 0 0 34px rgba(255,49,88,.9);
+        }
+        .reset-btn {
+            border: 1px solid rgba(0,229,255,.22);
+            background: rgba(5,15,25,.78);
+            color: rgba(180,220,235,.72);
+            backdrop-filter: blur(12px);
+            opacity: .35;
+        }
+        .reset-btn:hover { background: #b90f3d; color: white; }
+        @media (max-width: 640px) {
+            .overlay { padding: 10px; }
+            .header-panel { min-height: 76px; padding: 13px 14px; border-radius: 15px; }
+            .header-panel h1 { font-size: 13px !important; }
+            .header-panel p { font-size: 9px !important; padding: 4px 7px; }
+            #clock { font-size: 17px; }
+            .alert-panel { align-self: center; margin-bottom: 10px; padding: 17px; border-radius: 17px; }
+            .alert-panel h2 { font-size: 17px; }
+            .alert-panel .space-y-2 { font-size: 13px; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .pulse-marker, .header-panel p i { animation-duration: 2.5s; }
+            .alert-panel, .alert-panel button { transition-duration: .01ms; }
+        }
+
     </style>
 </head>
 <body>
