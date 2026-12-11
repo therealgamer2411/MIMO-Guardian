@@ -512,7 +512,7 @@
                     let resolvedAlerts = JSON.parse(localStorage.getItem('mimo_resolved_alerts') || '[]');
 
                     const locString = record.location;
-                    const coordsMatch = locString ? locString.match(/q=([\\d.-]+),([\\d.-]+)/) : null;
+                    const coordsMatch = locString ? locString.match(/[?&]q=([-+]?\d+(?:\.\d+)?),([-+]?\d+(?:\.\d+)?)/) : null;
                     const lat = coordsMatch ? parseFloat(coordsMatch[1]) : 25.4321;
                     const lng = coordsMatch ? parseFloat(coordsMatch[2]) : 30.5511;
 
