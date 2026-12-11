@@ -177,6 +177,79 @@
             .alert-panel, .alert-panel button { transition-duration: .01ms; }
         }
 
+
+        /* Recent activity sidebar — visual and local history layer */
+        #activity-panel {
+            position: absolute;
+            z-index: 15;
+            top: 124px;
+            left: clamp(10px, 2vw, 26px);
+            bottom: 24px;
+            width: min(350px, calc(100vw - 20px));
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            pointer-events: auto;
+            border: 1px solid rgba(0,229,255,.22);
+            border-radius: 19px;
+            background: linear-gradient(155deg, rgba(5,17,29,.94), rgba(5,10,19,.91));
+            box-shadow: 0 18px 55px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.06);
+            backdrop-filter: blur(22px) saturate(135%);
+        }
+        .activity-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 17px 18px 14px;
+            border-bottom: 1px solid rgba(255,255,255,.08);
+            background: linear-gradient(110deg, rgba(0,229,255,.08), transparent 70%);
+        }
+        .activity-kicker { color: #65dff0; font: 600 9px 'Roboto Mono', monospace; letter-spacing: .12em; }
+        .activity-head h2 { margin: 7px 0 2px; color: #f2fbff; font-size: 19px; font-weight: 800; }
+        .activity-head h2 i { margin-left: 5px; color: #00dff5; font-size: 15px; }
+        .activity-head p { margin: 0; color: #8ba4b7; font-size: 11px; }
+        .activity-count {
+            min-width: 37px; height: 37px; display: grid; place-items: center;
+            border: 1px solid rgba(0,229,255,.28); border-radius: 12px;
+            background: rgba(0,229,255,.1); color: #9af4ff;
+            font: 700 15px 'Roboto Mono', monospace;
+        }
+        .activity-list { flex: 1; overflow-y: auto; padding: 10px; scrollbar-width: thin; scrollbar-color: rgba(0,229,255,.3) transparent; }
+        .activity-item {
+            position: relative; margin-bottom: 9px; padding: 12px 12px 11px;
+            border: 1px solid rgba(255,255,255,.08); border-right: 3px solid #ff4568;
+            border-radius: 12px; background: rgba(255,255,255,.045);
+            transition: background .18s ease, transform .18s ease;
+        }
+        .activity-item:hover { background: rgba(0,229,255,.07); transform: translateX(-2px); }
+        .activity-item.is-current { border-right-color: #ff3158; background: rgba(255,49,88,.09); }
+        .activity-item.is-previous { border-right-color: #00dca0; }
+        .activity-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+        .activity-type { color: #f4f9fc; font-size: 13px; font-weight: 800; line-height: 1.5; }
+        .activity-state { padding: 3px 7px; border-radius: 20px; background: rgba(255,49,88,.14); color: #ff9caf; font-size: 9px; white-space: nowrap; }
+        .is-previous .activity-state { background: rgba(0,220,160,.1); color: #80f5cf; }
+        .activity-person { margin-top: 6px; color: #b8c9d5; font-size: 11px; }
+        .activity-meta { display: flex; justify-content: space-between; gap: 8px; margin-top: 9px; color: #7890a2; font: 10px 'Roboto Mono', monospace; }
+        .activity-coords { margin-top: 5px; color: #6f9eae; font: 10px 'Roboto Mono', monospace; direction: ltr; text-align: right; }
+        .activity-empty { min-height: 190px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px; color: #8198a9; text-align: center; }
+        .activity-empty i { color: rgba(0,229,255,.55); font-size: 28px; }
+        .activity-empty strong { color: #dceaf1; font-size: 13px; }
+        .activity-empty span { font-size: 11px; }
+        .activity-foot { padding: 10px 14px; border-top: 1px solid rgba(255,255,255,.07); color: #6f899a; font-size: 10px; }
+        .activity-foot i { margin-left: 5px; color: #00dca0; }
+        @media (max-width: 760px) {
+            #activity-panel { top: auto; left: 10px; right: 10px; bottom: 10px; width: auto; height: min(34vh, 280px); border-radius: 15px; }
+            .activity-head { padding: 10px 13px; }
+            .activity-head h2 { margin-top: 3px; font-size: 15px; }
+            .activity-kicker { font-size: 8px; }
+            .activity-count { min-width: 31px; height: 31px; }
+            .activity-list { padding: 7px; }
+            .activity-item { padding: 9px; margin-bottom: 6px; }
+            .activity-foot { padding: 7px 12px; }
+            .alert-panel { margin-bottom: calc(min(34vh, 280px) + 18px) !important; }
+        }
+
     </style>
 </head>
 <body>
@@ -196,6 +269,26 @@
                 <div id="pending-badge" class="text-xs text-red-500 font-bold hidden mt-1"><i class="fas fa-exclamation-circle"></i> يوجد حالة طوارئ نشطة!</div>
             </div>
         </div>
+
+
+        <aside id="activity-panel" aria-label="سجل البلاغات">
+            <div class="activity-head">
+                <div>
+                    <span class="activity-kicker">MIMO GUARDIAN / ACTIVITY</span>
+                    <h2><i class="fas fa-clock-rotate-left"></i> سجل البلاغات</h2>
+                    <p>البلاغات خلال آخر ساعتين</p>
+                </div>
+                <span id="activity-count" class="activity-count">0</span>
+            </div>
+            <div id="activity-list" class="activity-list">
+                <div class="activity-empty">
+                    <i class="fas fa-shield-heart"></i>
+                    <strong>لا توجد بلاغات حديثة</strong>
+                    <span>ستظهر البلاغات هنا عند وصولها</span>
+                </div>
+            </div>
+            <div class="activity-foot"><i class="fas fa-rotate"></i> تحديث تلقائي · آخر ساعتين</div>
+        </aside>
 
         <div id="alert-card" class="alert-panel mb-4 self-end">
             <div class="flex items-center gap-3 mb-4 border-b border-red-800 pb-3">
@@ -235,6 +328,75 @@
             });
             map.setTerrain({ source: 'terrain-source', exaggeration: 2.0 }); 
         });
+
+
+        // Local rolling log of alerts observed by this dashboard (last 2 hours).
+        const ACTIVITY_STORAGE_KEY = 'mimo_guardian_activity_2h';
+        const ACTIVITY_WINDOW_MS = 2 * 60 * 60 * 1000;
+
+        function readActivityLog() {
+            try {
+                const items = JSON.parse(localStorage.getItem(ACTIVITY_STORAGE_KEY) || '[]');
+                return Array.isArray(items) ? items : [];
+            } catch (_) { return []; }
+        }
+
+        function pruneActivityLog() {
+            const cutoff = Date.now() - ACTIVITY_WINDOW_MS;
+            const items = readActivityLog().filter(item => {
+                const t = Date.parse(item.observedAt || item.timestamp || '');
+                return Number.isFinite(t) && t >= cutoff && t <= Date.now() + 60000;
+            });
+            localStorage.setItem(ACTIVITY_STORAGE_KEY, JSON.stringify(items));
+            return items;
+        }
+
+        function renderActivityLog() {
+            const items = pruneActivityLog().sort((a, b) =>
+                Date.parse(b.observedAt || b.timestamp) - Date.parse(a.observedAt || a.timestamp)
+            );
+            const list = document.getElementById('activity-list');
+            const count = document.getElementById('activity-count');
+            if (!list || !count) return;
+            count.textContent = String(items.length);
+            if (!items.length) {
+                list.innerHTML = '<div class="activity-empty"><i class="fas fa-shield-heart"></i><strong>لا توجد بلاغات حديثة</strong><span>ستظهر البلاغات هنا عند وصولها</span></div>';
+                return;
+            }
+            list.innerHTML = items.map(item => {
+                const current = item.timestamp === activeAlertTimestamp;
+                const time = new Date(item.observedAt || item.timestamp).toLocaleTimeString('ar-EG', {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+                const date = new Date(item.observedAt || item.timestamp).toLocaleDateString('ar-EG', {day:'2-digit', month:'short'});
+                const safe = value => String(value ?? '--').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+                const coords = Number.isFinite(Number(item.lat)) && Number.isFinite(Number(item.lng))
+                    ? Number(item.lat).toFixed(4) + ', ' + Number(item.lng).toFixed(4) : 'الموقع غير متاح';
+                return '<article class="activity-item ' + (current ? 'is-current' : 'is-previous') + '">' +
+                    '<div class="activity-row"><strong class="activity-type">' + safe(item.reason || 'بلاغ طوارئ') + '</strong>' +
+                    '<span class="activity-state">' + (current ? 'نشط الآن' : 'بلاغ سابق') + '</span></div>' +
+                    '<div class="activity-person"><i class="fas fa-user"></i> ' + safe(item.user || 'مستخدم غير محدد') + '</div>' +
+                    '<div class="activity-meta"><span>' + safe(date) + '</span><span>' + safe(time) + '</span></div>' +
+                    '<div class="activity-coords">' + safe(coords) + '</div></article>';
+            }).join('');
+        }
+
+        function addAlertToActivity(record, lat, lng) {
+            const timestamp = String(record.timestamp);
+            const items = pruneActivityLog();
+            if (items.some(item => String(item.timestamp) === timestamp)) return;
+            items.push({
+                timestamp,
+                observedAt: new Date().toISOString(),
+                user: record.user || 'مستخدم غير محدد',
+                reason: record.alert || record.ai_summary || 'بلاغ طوارئ',
+                lat: Number.isFinite(lat) ? lat : null,
+                lng: Number.isFinite(lng) ? lng : null
+            });
+            localStorage.setItem(ACTIVITY_STORAGE_KEY, JSON.stringify(items));
+            renderActivityLog();
+        }
+
+        renderActivityLog();
+        setInterval(renderActivityLog, 15000);
 
         let currentMarker = null;
         let activeAlertTimestamp = null; 
@@ -290,6 +452,7 @@
                 let resolvedAlerts = JSON.parse(localStorage.getItem('mimo_resolved_alerts') || '[]');
                 resolvedAlerts.push(activeAlertTimestamp);
                 localStorage.setItem('mimo_resolved_alerts', JSON.stringify(resolvedAlerts));
+                renderActivityLog();
             }
             
             alert("تم إرسال إحداثيات الـ 3D لسيارة الإسعاف، وتم إغلاق البلاغ بنجاح.");
@@ -329,7 +492,8 @@
                             
                             const lat = coordsMatch ? parseFloat(coordsMatch[1]) : 25.4321;
                             const lng = coordsMatch ? parseFloat(coordsMatch[2]) : 30.5511;
-                            
+
+                            addAlertToActivity(record, lat, lng);
                             triggerMapAlert(lat, lng, record.user || 'محمد عبد اللاه', record.ai_summary || 'سقوط حرج', record.timestamp);
                         }
                     }
